@@ -87,7 +87,9 @@ class PytorchTransformerModel(nn.Module):
                 max_seq_len = max_tgt_len,\
                 pos_encode_type=pos_encode_type,
                 drop_out=drop_out)
-        self.encoder=Encoder(input_dim=query_dim,hidden_layers=encoder_MLP)
+        self.encoder = torch.nn.ModuleList()
+        for _ in range(2):
+            self.encoder.append(Encoder(input_dim=query_dim,hidden_layers=encoder_MLP))
         self.decoder=nn.TransformerDecoder(
             nn.TransformerDecoderLayer(
             d_model=d_model,\
@@ -99,17 +101,17 @@ class PytorchTransformerModel(nn.Module):
         self.linear=nn.Linear(d_model,tgt_voc_size)
         self.register_buffer('tgt_mask',\
             torch.nn.Transformer().generate_square_subsequent_mask(max_tgt_len))
-    def forward(self,queries,paths):
+    def forward(self,queries,paths,enc_id = 1):
         """
         queries: [bs,1,dim]
         paths: [bs, seq_len] 
         """
         return F.log_softmax(self.linear(self.decoder(\
                  self.decoder_embedding_layer(paths).permute((1, 0, 2)),\
-                 self.encoder(queries).permute((1, 0, 2)),\
+                 self.encoder[enc_id](queries).permute((1, 0, 2)),\
                  tgt_mask=self.tgt_mask[:paths.shape[1],:paths.shape[1]]).permute((1, 0, 2))),dim=-1)#[bs,seq_len,tgt_voc_size]
     @torch.jit.export
-    def generate(self,queries,paths):
+    def generate(self,queries,paths,enc_id = 1):
         """
         queries: [bs,1,dim]
         paths: [bs, current_len] 
@@ -118,5 +120,5 @@ class PytorchTransformerModel(nn.Module):
         with torch.no_grad():
             return F.log_softmax(self.linear(self.decoder(\
                             self.decoder_embedding_layer(paths).permute((1, 0, 2)),\
-                            self.encoder(queries).permute((1, 0, 2))).permute((1, 0, 2))),dim=-1)#[bs,cur_len,tgt_voc_size]
+                            self.encoder[enc_id](queries).permute((1, 0, 2))).permute((1, 0, 2))),dim=-1)#[bs,cur_len,tgt_voc_size]
     

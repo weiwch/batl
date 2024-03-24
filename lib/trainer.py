@@ -136,35 +136,36 @@ class Trm4Rec:
             bucket_order = torch.from_numpy(bucket_order)
             # print("loaded",bucket_order.shape)
             self.tree_list[i].update_index(bucket_order)
-            self.model_list[i] = torch.load(f"{path}/{i}.pth")
+            self.model_list[i] = torch.load(f"{path}/{i}.pth", map_location=self.device)
         self.optimizer_list=[torch.optim.Adam(model.parameters(), lr=1e-4, amsgrad=True) for model in self.model_list] 
         
             
 
-    def get_loss(self, batch_x, batch_y,seq_len=None):
+    def get_loss(self, batch_x, batch_y, enc_id):
         """
         batch_x: [bs,1,dim]
         batch_y: [bs,1]
         """
         loss_list = []
         for r in range(self.R):
-            seq_len=seq_len if seq_len else self.tree_list[r].tree_height
+            # seq_len=seq_len if seq_len else self.tree_list[r].tree_height
+            seq_len = self.tree_list[r].tree_height
             temp_y=torch.full((batch_y.shape[0],seq_len+1),\
                         self.tgt_voc_size,dtype=torch.int64,device=self.device)
             batch_y_bucket = self.tree_list[r].bucket_order[batch_y.view(-1)]
             temp_y[:,1:]=self.tree_list[r].bucket_to_path[batch_y_bucket][:,:seq_len]
-            log_prob = self.model_list[r](batch_x.to(self.device),temp_y[:,:-1])#[bs,seq_len,tgt_voc_size]
+            log_prob = self.model_list[r](batch_x.to(self.device),temp_y[:,:-1].to(self.device),enc_id)#[bs,seq_len,tgt_voc_size]
             loss_list.append(-((log_prob.gather(index=temp_y[:,1:].view(batch_x.shape[0],\
                               seq_len,1),dim=2)).sum(1).mean()))
         return loss_list
     
-    def update_models(self,batch_x,batch_y):
+    def update_models(self,batch_x,batch_y,enc_id):
         """
         batch_x: [bs,embed_dim]
         batch_y: [bs,gt_num]
         """
         loss_list=[]
-        for optimizer,loss in zip(self.optimizer_list,self.get_loss(batch_x,batch_y)):
+        for optimizer,loss in zip(self.optimizer_list,self.get_loss(batch_x,batch_y,enc_id)):
             loss.backward()
             optimizer.step()
             optimizer.zero_grad()
