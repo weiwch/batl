@@ -136,7 +136,7 @@ class Trm4Rec:
             bucket_order = torch.from_numpy(bucket_order)
             # print("loaded",bucket_order.shape)
             self.tree_list[i].update_index(bucket_order)
-            self.model_list[i] = torch.load(f"{path}/{i}.pth")
+            self.model_list[i] = torch.load(f"{path}/{i}.pth", map_location=self.device)
         self.optimizer_list=[torch.optim.Adam(model.parameters(), lr=1e-4, amsgrad=True) for model in self.model_list] 
         
             
@@ -533,6 +533,7 @@ class Trm4Rec:
         pre_v = faiss.Int64Vector()
         faiss.copy_array_to_vector(precomputed_idx.reshape(-1),pre_v)
         self.faiss_index.add_core(self.item_embedding.shape[0],x_v.data(),xids_v.data(),pre_v.data())
+        self.faiss_index.parallel_mode = 2
 
 
     
