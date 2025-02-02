@@ -61,14 +61,26 @@ class Tree:
             self.bucket_to_path = bucket_to_path_mat.to(self.device)
 
         elif init_way.lower()=='datakm' or init_way.lower()=='embkm':
-            kmeans = faiss.Kmeans(data.shape[1], self.bucket_num)
-            kmeans.niter = 10
-            kmeans.verbose = False
-            kmeans.train(data.numpy())
-            centroids_data = torch.from_numpy(kmeans.centroids)
-            _,I = kmeans.index.search(data.numpy(),1)
+            
+            quantizer = faiss.IndexFlat(data.shape[1]) 
+            kmeans = faiss.IndexIVFFlat(quantizer, data.shape[1], self.bucket_num)
+            kmeans.verbose = True
+            kmeans.cp.niter = 10
+            import time 
+            st = time.time()
+            kmeans.train(data)
+            print("kmeans time : {}".format(time.time() - st))
+            st = time.time()
+            centroids_data = np.empty((self.bucket_num, data.shape[1]), dtype=np.float32)
+            kmeans.quantizer.reconstruct_n(0, self.bucket_num, centroids_data)
+            centroids_data = torch.from_numpy(centroids_data) # bucket id to center of bucket
+            print("reconstruct_n time : ", time.time() - st)
+            st = time.time()
+            _, data_bucket_id = kmeans.quantizer.search(data,1)
+            print("search time : {}", time.time() - st)
             print('kmeans done!')
-            self.bucket_order = torch.from_numpy(I).view(-1).numpy()
+            # print(data_bucket_id.shape, data_bucket_id)
+            self.bucket_order = data_bucket_id.view(-1).numpy()
             self.construct_tree(centroids_data=centroids_data,max_iters=self.max_iters,feature_ratio=self.feature_ratio,parall=self.parall)
 
     def construct_tree(self, centroids_data=None,max_iters=100,feature_ratio=1.0,parall=4):

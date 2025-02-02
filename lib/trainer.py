@@ -18,6 +18,7 @@ import gc
 import faiss
 from lib.batl_filter import filter_and_rank
 from multiprocessing import Process
+import faiss.contrib.torch_utils
 
 class Trm4Rec:
     def __init__(self,
@@ -199,22 +200,24 @@ class Trm4Rec:
             top_buckets_list.append(top_buckets)
         top_buckets = np.concatenate(top_buckets_list, axis=0)
         if use_faiss:
-            x_v = faiss.Float32Vector()
-            faiss.copy_array_to_vector(test_queries.numpy().reshape(-1),x_v)
+            # x_v = faiss.Float32Vector()
+            # faiss.copy_array_to_vector(test_queries.numpy().reshape(-1),x_v)
+            # self.faiss_index.nprobe = topm
+            # assign_v = faiss.Int64Vector()
+            # faiss.copy_array_to_vector(top_buckets.reshape(-1),assign_v)
+            # D = np.empty((test_queries.shape[0], topk), dtype=np.float32)
+            # D_v = faiss.Float32Vector()
+            C = torch.zeros((test_queries.shape[0], topm), dtype=torch.float32)
+            # C_v = faiss.Float32Vector()
+            # faiss.copy_array_to_vector(C.reshape(-1),C_v)
+            # faiss.copy_array_to_vector(D.reshape(-1),D_v)
+            # I = np.empty((test_queries.shape[0], topk), dtype=np.int64)
+            # I_v = faiss.Int64Vector()
+            # faiss.copy_array_to_vector(I.reshape(-1),I_v)
+            # self.faiss_index.search_preassigned(test_queries.shape[0],x_v.data(),topk,assign_v.data(),C_v.data(),D_v.data(),I_v.data(),False)
             self.faiss_index.nprobe = topm
-            assign_v = faiss.Int64Vector()
-            faiss.copy_array_to_vector(top_buckets.reshape(-1),assign_v)
-            D = np.empty((test_queries.shape[0], topk), dtype=np.float32)
-            D_v = faiss.Float32Vector()
-            C = np.zeros((test_queries.shape[0], topm), dtype=np.float32)
-            C_v = faiss.Float32Vector()
-            faiss.copy_array_to_vector(C.reshape(-1),C_v)
-            faiss.copy_array_to_vector(D.reshape(-1),D_v)
-            I = np.empty((test_queries.shape[0], topk), dtype=np.int64)
-            I_v = faiss.Int64Vector()
-            faiss.copy_array_to_vector(I.reshape(-1),I_v)
-            self.faiss_index.search_preassigned(test_queries.shape[0],x_v.data(),topk,assign_v.data(),C_v.data(),D_v.data(),I_v.data(),False)
-            return faiss.vector_to_array(I_v).reshape(-1,topk)
+            D, I = self.faiss_index.search_preassigned(test_queries.squeeze(1) ,topk, torch.from_numpy(top_buckets.reshape((test_queries.shape[0], topm))), C) #  
+            return I.cpu().numpy().reshape(-1,topk)
         inv_lookup = []
         counts = []
         for r in range(self.R):
