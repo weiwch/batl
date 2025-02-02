@@ -181,7 +181,7 @@ class Trm4Rec:
         num_batch=math.ceil(1.0*test_queries.shape[0]/retrieve_batch_size)
         # dim = item_embedding.shape[-1]
         dim = item_embedding.shape[-1]
-        # retrieve_time = 0
+        retrieve_time = time.time()
         # filter_time = 0
         # rerank_time = 0
         output = -1* np.ones([test_queries.shape[0],topk],dtype=np.int64)
@@ -198,6 +198,7 @@ class Trm4Rec:
             top_buckets = np.transpose(np.array(top_buckets),(1,0,2))#shape is [R,batch_size,topk]->[batch_sze,R,topk]
             top_buckets_list.append(top_buckets)
         top_buckets = np.concatenate(top_buckets_list, axis=0)
+        retrieve_time = time.time() - retrieve_time
         if use_faiss:
             x_v = faiss.Float32Vector()
             faiss.copy_array_to_vector(test_queries.numpy().reshape(-1),x_v)
@@ -213,7 +214,11 @@ class Trm4Rec:
             I = np.empty((test_queries.shape[0], topk), dtype=np.int64)
             I_v = faiss.Int64Vector()
             faiss.copy_array_to_vector(I.reshape(-1),I_v)
+            st = time.time()
             self.faiss_index.search_preassigned(test_queries.shape[0],x_v.data(),topk,assign_v.data(),C_v.data(),D_v.data(),I_v.data(),False)
+            tm = time.time() - st
+            if test:
+                return faiss.vector_to_array(I_v).reshape(-1,topk), retrieve_time, tm
             return faiss.vector_to_array(I_v).reshape(-1,topk)
         inv_lookup = []
         counts = []
@@ -226,7 +231,7 @@ class Trm4Rec:
         filter_and_rank(top_buckets.reshape(-1),self.item_embedding, test_queries.numpy().reshape(-1,dim), counts, inv_lookup, topm, topk, dist, output, rank_batch_size, mf)
         tm = time.time()-st
         if test:
-            return output, tm
+            return output, retrieve_time, tm
         return output
 
     def predict_acc(self,test_queries,item_embedding,topm,topk,metric,retrieve_batch_size,rank_batch_size=40,num_beams=100,norms=None,mf=2,test=False,use_faiss=False):
